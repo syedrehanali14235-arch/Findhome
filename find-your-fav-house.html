@@ -1,0 +1,425 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Find your fav house</title>
+<meta name="claude:search" content="A Bengaluru rental house finder that opens with a login screen. Type any of 100 areas, pick 1 RK, 1 BHK or 2 BHK and a rent range up to 75,000 rupees, and see saved listings plus the nearest metro station and bus stand with approximate distance for every area and house. An OK button searches the internet through Claude for houses matching the filters and lists them inside the page. Each area also has buttons that open live searches on rental websites and a map link for exact distance. A rental finder or house-hunting tool.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* layout: header, sticky filter bar, saved houses grid, area grid */
+:root{--bg:#f3f4f8;--surface:#ffffff;--ink:#1b2136;--muted:#59627a;--line:#dde1eb;--accent:#2545c9;--accent-ink:#ffffff;
+--metro:#6a3fb8;--metro-bg:#ece4fa;--bus:#12704a;--bus-bg:#dff3e8;--warn:#9a5a00;--warn-bg:#fbeacb;
+--display:"Bricolage Grotesque","Trebuchet MS",sans-serif;--body:"IBM Plex Sans","Segoe UI",Arial,sans-serif}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){color-scheme:dark;--bg:#12151f;--surface:#1b2030;--ink:#eceef6;--muted:#a3abc0;--line:#2e3549;--accent:#8ea4ff;--accent-ink:#0f1430;
+--metro:#c5a8ff;--metro-bg:#2f2350;--bus:#7fdcae;--bus-bg:#143a2a;--warn:#f2c36b;--warn-bg:#43310c}}
+:root[data-theme="dark"]{color-scheme:dark;--bg:#12151f;--surface:#1b2030;--ink:#eceef6;--muted:#a3abc0;--line:#2e3549;--accent:#8ea4ff;--accent-ink:#0f1430;
+--metro:#c5a8ff;--metro-bg:#2f2350;--bus:#7fdcae;--bus-bg:#143a2a;--warn:#f2c36b;--warn-bg:#43310c}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--body);font-size:16px;line-height:1.5}
+.wrap{max-width:1080px;margin:0 auto;padding:0 16px}
+h1,h2,h3{font-family:var(--display);text-wrap:balance;margin:0}
+a{color:var(--accent)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.login{max-width:380px;margin:0 auto;padding:56px 16px}
+.login h1{font-size:30px;font-weight:700}
+.login p{margin:8px 0 18px;color:var(--muted)}
+.login form{display:grid;gap:12px;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:18px}
+.login label{display:grid;gap:4px;font-size:13px;font-weight:500;color:var(--muted)}
+.login input{font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:10px}
+.login button{font:inherit;font-weight:600;background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:10px;cursor:pointer}
+.login .msg{min-height:20px;margin:0;font-size:13px;color:var(--warn)}
+</style>
+<section class="login" id="login">
+  <h1>Find your fav house</h1>
+  <p>Log in to search rental houses in Bengaluru.</p>
+  <form id="loginForm">
+    <label for="user">User name<input id="user" type="text" autocomplete="username" aria-describedby="loginMsg"></label>
+    <label for="pass">Password<input id="pass" type="password" autocomplete="current-password" aria-describedby="loginMsg"></label>
+    <p class="msg" id="loginMsg" aria-live="polite"></p>
+    <button type="submit">Log in</button>
+  </form>
+</section>
+
+<div id="app" hidden>
+
+<style>
+.top{padding:28px 0 18px}
+.top h1{font-size:32px;font-weight:700}
+.top p{margin:8px 0 0;color:var(--muted);max-width:65ch}
+.note{margin-top:14px;padding:10px 14px;border-left:3px solid var(--accent);background:var(--surface);font-size:14px;color:var(--muted);max-width:80ch}
+</style>
+<header class="wrap top">
+  <h1>Find your fav house</h1>
+  <p><button type="button" id="logout" style="float:right;font:inherit;color:var(--accent);background:none;border:0;cursor:pointer;text-decoration:underline">Log out</button>Search rental houses anywhere in Bengaluru by area, type and rent, with the nearest metro station and bus stand for every area and house.</p>
+  <div class="note">This page cannot pull live listings by itself. Saved houses were seen on the websites on 23 Dec 2026 and may be taken. Set your filters and press OK to search Google for houses that match, using your own internet connection. Photos and owner numbers are on the original listing after a mobile OTP.</div>
+</header>
+
+<style>
+.bar{position:sticky;top:0;z-index:2;background:var(--bg);border-block:1px solid var(--line);padding:12px 0}
+.filters{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 12px;align-items:end}
+.filters label{display:flex;flex-direction:column;gap:4px;font-size:13px;font-weight:500;color:var(--muted)}
+.filters input,.filters select{font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:8px 10px;min-width:0;width:100%}
+.filters input[type=range]{padding:0;height:38px;accent-color:var(--accent)}
+.count{margin:10px 0 0;font-size:14px;color:var(--muted)}
+.act{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:12px}
+.okbtn{font:inherit;font-weight:600;background:var(--accent);color:var(--accent-ink);border:0;border-radius:8px;padding:10px 18px;cursor:pointer}
+.okbtn{text-decoration:none;display:inline-block}
+.ghost{font:inherit;font-size:14px;color:var(--accent);background:none;border:1px solid var(--line);border-radius:8px;padding:9px 12px;cursor:pointer}
+.okbtn:disabled{opacity:.6;cursor:progress}
+.act a{font-size:14px}
+.act span{font-size:14px;color:var(--muted)}
+.err{color:var(--warn)!important}
+.count button{font:inherit;color:var(--accent);background:none;border:0;padding:0;cursor:pointer;text-decoration:underline}
+</style>
+<div class="bar">
+  <div class="wrap">
+    <div class="filters">
+      <label for="q">Area<input id="q" type="search" list="arealist" autocomplete="off" placeholder="Start typing an area"></label>
+      <label for="type">House type<select id="type"><option value="">Any type</option><option>1 RK</option><option>1 BHK</option><option>2 BHK</option></select></label>
+      <label for="rmin">Rent from <span class="num" id="rminOut">₹0</span><input id="rmin" type="range" min="0" max="75000" step="500" value="0"></label>
+      <label for="rmax">Rent up to <span class="num" id="rmaxOut">₹75,000</span><input id="rmax" type="range" min="0" max="75000" step="500" value="75000"></label>
+      <label for="zone">Side of city<select id="zone"><option value="">All sides</option></select></label>
+      <label for="mkm">Metro within<select id="mkm"><option value="0">Any distance</option><option value="1">1 km</option><option value="2">2 km</option><option value="3">3 km</option><option value="5">5 km</option></select></label>
+      <label for="bkm">Bus stand within<select id="bkm"><option value="0">Any distance</option><option value="1">1 km</option><option value="2">2 km</option><option value="3">3 km</option><option value="5">5 km</option></select></label>
+      <label for="sort">Sort houses by<select id="sort"><option value="rent">Lowest rent</option><option value="dep">Lowest deposit</option><option value="size">Largest size</option><option value="metro">Nearest metro</option></select></label>
+    </div>
+    <div class="act"><a class="okbtn" id="ok" target="_blank" rel="noopener" href="https://www.google.com/search?q=house%20for%20rent%20in%20Bengaluru">OK, search on Google</a><span id="liveStatus">Opens Google with your area, type and rent filled in.</span></div>
+    <p class="count"><span id="count" aria-live="polite"></span> <button type="button" id="reset">Clear filters</button></p>
+    <datalist id="arealist"></datalist>
+  </div>
+</div>
+
+<style>
+.sec{padding:22px 0 6px}
+.sec h2{font-size:22px;font-weight:700}
+.sec .lead{margin:6px 0 0;color:var(--muted);max-width:75ch;font-size:15px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px;padding:14px 0 8px;list-style:none;margin:0}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:10px}
+.card h3{font-size:18px;font-weight:700}
+.chips{display:flex;gap:6px;flex-wrap:wrap;font-size:12px;font-weight:600}
+.chips span{padding:2px 8px;border-radius:999px;border:1px solid var(--line);color:var(--muted)}
+.rent{font-family:var(--display);font-size:26px;font-weight:700}
+.rent small{font-family:var(--body);font-size:13px;font-weight:400;color:var(--muted)}
+.facts{display:grid;grid-template-columns:1fr 1fr;gap:6px 12px;margin:0;font-size:14px}
+.facts dt{color:var(--muted);font-size:12px}
+.facts dd{margin:0;font-weight:500}
+.near{display:grid;gap:6px;font-size:14px}
+.near div{display:flex;gap:8px;align-items:baseline;padding:6px 10px;border-radius:8px}
+.near b{font-weight:600;flex:0 0 76px;font-size:12px}
+.near .m{background:var(--metro-bg);color:var(--metro)}
+.near .b{background:var(--bus-bg);color:var(--bus)}
+.card p{margin:0;font-size:14px;color:var(--muted)}
+.links{display:flex;gap:6px 14px;flex-wrap:wrap;font-size:14px;font-weight:500}
+.go{margin-top:auto;display:block;text-align:center;text-decoration:none;font-weight:600;background:var(--accent);color:var(--accent-ink);padding:10px;border-radius:8px}
+.go:hover{filter:brightness(1.08)}
+.empty{padding:14px;margin:14px 0 0;background:var(--warn-bg);color:var(--warn);border-radius:10px;font-size:15px}
+</style>
+<main class="wrap">
+  <section class="sec" id="liveSec" hidden>
+    <h2>Live results from the internet</h2>
+    <p class="lead" id="liveLead"></p>
+    <ul class="grid" id="live"></ul>
+    <p class="card" id="liveText" hidden style="white-space:pre-wrap"></p>
+    <style>.srcs{margin:6px 0 0;padding-left:20px;font-size:14px}.srcs li{margin-bottom:4px;overflow-wrap:anywhere}</style>
+    <p class="lead" id="srcHead" hidden>Pages the search read:</p>
+    <ul class="srcs" id="liveSources"></ul>
+  </section>
+
+  <section class="sec">
+    <h2>Saved houses</h2>
+    <p class="lead">Real listings found on rental websites. Metro and bus distances are for the area, so open the map link for the exact distance from the house.</p>
+    <ul class="grid" id="grid"></ul>
+    <p class="empty" id="empty" hidden></p>
+  </section>
+
+  <section class="sec">
+    <h2>Areas and live search</h2>
+    <p class="lead">Each area shows its nearest metro station and main bus stand. The buttons open a live search for your chosen type and rent on that website. Rent level is a rough guide from general knowledge, not from listings.</p>
+    <p class="count"><span id="acount" aria-live="polite"></span></p>
+    <ul class="grid" id="areas"></ul>
+    <p class="empty" id="aempty" hidden>No area matches. Check the spelling or clear the filters.</p>
+  </section>
+
+  <style>
+  .tips{margin:10px 0 40px;padding-left:20px;max-width:75ch;font-size:15px}
+  .tips li{margin-bottom:6px}
+  </style>
+  <section class="sec">
+    <h2>Good to know</h2>
+    <ul class="tips">
+      <li>Distances are approximate and measured from the centre of each area. Metro stations are from the Purple, Green and Yellow lines, so a newer station may be closer.</li>
+      <li>Ask on the first call: "Are you the owner?" and "Is there any brokerage?"</li>
+      <li>Skip listings that show only a deposit of several lakh. Those are lease houses, not monthly rent.</li>
+      <li>Visit the house and meet the owner before paying a token or deposit. Never pay a visit fee online.</li>
+    </ul>
+  </section>
+</main>
+</div>
+
+<script>
+/* name|side of city|rent level (1 low, 2 medium, 3 high)|nearest metro|km|main bus stand|km */
+const AREA_ROWS=`Chamrajpet|Central|1|KR Market|1.5|KR Market bus stand|1.5
+Shanti Nagar|Central|2|Lalbagh|2.5|Shantinagar bus station|0.5
+Wilson Garden|Central|2|Lalbagh|2|Shantinagar bus station|1.5
+Majestic|Central|2|Majestic|0.3|Kempegowda Bus Station|0.3
+Gandhi Nagar|Central|2|Majestic|0.7|Kempegowda Bus Station|0.7
+Cottonpet|Central|1|City Railway Station|1|Kempegowda Bus Station|1.2
+Chickpet|Central|2|Chickpet|0.3|KR Market bus stand|1
+KR Market|Central|1|KR Market|0.3|KR Market bus stand|0.3
+Kalasipalya|Central|1|KR Market|0.8|Kalasipalya bus stand|0.3
+Shivajinagar|Central|2|Cubbon Park|1.5|Shivajinagar bus stand|0.5
+Vasanth Nagar|Central|3|Cubbon Park|2|Shivajinagar bus stand|1.5
+Richmond Town|Central|3|MG Road|2|Shantinagar bus station|1.5
+MG Road|Central|3|MG Road|0.3|Shivajinagar bus stand|1.5
+Ulsoor|Central|2|Halasuru|0.7|Shivajinagar bus stand|2.5
+Seshadripuram|Central|2|Mantri Square Sampige Road|1|Kempegowda Bus Station|1.5
+Okalipuram|Central|1|City Railway Station|1|Kempegowda Bus Station|1.5
+Austin Town|Central|2|Trinity|2.5|Shantinagar bus station|2.5
+Neelasandra|Central|1|Trinity|3|Shantinagar bus station|2
+Basavanagudi|Central|2|National College|0.8|Banashankari bus station|3
+VV Puram|Central|2|National College|0.5|KR Market bus stand|1.5
+Mavalli|Central|1|Lalbagh|0.7|KR Market bus stand|1.5
+Srirampura|West|1|Srirampura|0.5|Kempegowda Bus Station|2.5
+Malleshwaram|West|2|Mantri Square Sampige Road|1|Kempegowda Bus Station|3
+Rajajinagar|West|2|Rajajinagar|0.8|Yeshwanthpur bus station|3
+Magadi Road|West|1|Magadi Road|0.5|Kempegowda Bus Station|3
+Vijayanagar|West|2|Vijayanagar|0.5|Vijayanagar bus station|0.5
+Basaveshwaranagar|West|2|Vijayanagar|3|Vijayanagar bus station|3
+Kamakshipalya|West|1|Vijayanagar|3.5|Vijayanagar bus station|3.5
+Sunkadakatte|West|1|Vijayanagar|6|Vijayanagar bus station|6
+Nandini Layout|West|1|Mahalakshmi|2|Yeshwanthpur bus station|3
+Mahalakshmi Layout|West|2|Mahalakshmi|1|Yeshwanthpur bus station|2.5
+Yeshwanthpur|West|2|Yeshwanthpur|0.5|Yeshwanthpur bus station|0.5
+Mathikere|West|2|Yeshwanthpur|2|Yeshwanthpur bus station|2
+Peenya|West|1|Peenya Industry|1|Peenya bus station|1.5
+Dasarahalli|West|1|Dasarahalli|0.5|Peenya bus station|2.5
+Jalahalli|West|1|Jalahalli|1|Peenya bus station|3
+Laggere|West|1|Goraguntepalya|3|Peenya bus station|3
+Nagasandra|West|1|Nagasandra|0.5|Peenya bus station|4
+Goraguntepalya|West|1|Goraguntepalya|0.3|Yeshwanthpur bus station|2.5
+Nagarbhavi|West|2|Attiguppe|4|Vijayanagar bus station|4
+Chandra Layout|West|2|Attiguppe|1.5|Vijayanagar bus station|2
+Nayandahalli|West|1|Nayandahalli|0.5|Mysore Road Satellite bus stand|2
+Mysore Road|West|1|Mysore Road|0.5|Mysore Road Satellite bus stand|1
+Kengeri|West|1|Kengeri Bus Terminal|0.5|Kengeri bus station|0.5
+Rajarajeshwari Nagar|West|2|Rajarajeshwari Nagar|1.5|Kengeri bus station|5
+Hebbal|North|2|Yeshwanthpur|7|Hebbal bus stand|0.5
+RT Nagar|North|2|Mantri Square Sampige Road|5|Shivajinagar bus stand|5
+Sanjay Nagar|North|2|Yeshwanthpur|5|Hebbal bus stand|3
+Ganganagar|North|2|Mantri Square Sampige Road|5|Shivajinagar bus stand|4.5
+Sahakara Nagar|North|2|Yeshwanthpur|10|Hebbal bus stand|4
+Vidyaranyapura|North|1|Jalahalli|6|Vidyaranyapura bus stand|0.5
+Yelahanka|North|1|Nagasandra|13|Yelahanka bus stand|0.5
+Jakkur|North|2|Yeshwanthpur|12|Hebbal bus stand|5
+Thanisandra|North|2|Baiyappanahalli|10|Hebbal bus stand|6
+Nagawara|North|2|Baiyappanahalli|8|Hebbal bus stand|5
+Hennur|North|2|Baiyappanahalli|7|Shivajinagar bus stand|8
+Kalyan Nagar|North|3|Baiyappanahalli|5|Shivajinagar bus stand|7
+Banaswadi|North|2|Baiyappanahalli|4|Shivajinagar bus stand|6
+Kammanahalli|North|2|Baiyappanahalli|5|Shivajinagar bus stand|5.5
+HBR Layout|North|2|Baiyappanahalli|6|Shivajinagar bus stand|6
+Frazer Town|North|2|Halasuru|3|Shivajinagar bus stand|2
+Cox Town|North|2|Halasuru|3|Shivajinagar bus stand|3
+Lingarajapuram|North|1|Halasuru|4.5|Shivajinagar bus stand|4.5
+Indiranagar|East|3|Indiranagar|0.8|Domlur bus station|2
+Domlur|East|3|Indiranagar|2|Domlur bus station|0.5
+Murugeshpalya|East|2|Indiranagar|4|Domlur bus station|2.5
+Ejipura|East|2|Trinity|4|Koramangala bus station|2
+Viveknagar|East|1|Trinity|3|Shantinagar bus station|3
+CV Raman Nagar|East|2|Baiyappanahalli|2.5|Domlur bus station|5
+KR Puram|East|1|KR Pura|1|KR Puram bus stand|0.5
+Ramamurthy Nagar|East|1|KR Pura|3|KR Puram bus stand|3
+Mahadevapura|East|2|Singayyanapalya|1|KR Puram bus stand|3
+Marathahalli|East|2|Kundalahalli|4|Marathahalli bridge bus stop|0.5
+Whitefield|East|3|Whitefield (Kadugodi)|1.5|Whitefield bus station|1.5
+Brookefield|East|3|Kundalahalli|1.5|Whitefield bus station|4
+Varthur|East|1|Hopefarm Channasandra|6|Whitefield bus station|6
+Bellandur|East|3|Central Silk Board|7|Central Silk Board bus stop|7
+Sarjapur Road|East|3|Central Silk Board|6|Central Silk Board bus stop|6
+HSR Layout|South|3|Central Silk Board|2|Central Silk Board bus stop|2
+Koramangala|South|3|Central Silk Board|3.5|Koramangala bus station|1
+BTM Layout|South|2|BTM Layout|1|Central Silk Board bus stop|1.5
+Adugodi|South|2|Lalbagh|4|Shantinagar bus station|3
+Lakkasandra|South|1|Lalbagh|3|Shantinagar bus station|2
+Madiwala|South|2|Central Silk Board|1|Central Silk Board bus stop|1
+Bommanahalli|South|1|Bommanahalli|0.5|Central Silk Board bus stop|2.5
+Hongasandra|South|1|Hongasandra|0.7|Central Silk Board bus stop|4
+Begur|South|1|Hongasandra|3|Central Silk Board bus stop|6
+Electronic City|South|2|Electronic City|1|Electronic City bus stand|1
+Jayanagar|South|3|Jayanagar|0.8|Jayanagar bus station|0.8
+JP Nagar|South|2|JP Nagar|1.5|Jayanagar bus station|3
+Banashankari|South|2|Banashankari|0.8|Banashankari bus station|0.8
+Kumaraswamy Layout|South|1|Yelachenahalli|2|Banashankari bus station|3
+Padmanabhanagar|South|2|Banashankari|2|Banashankari bus station|2
+Uttarahalli|South|1|Konanakunte Cross|4|Banashankari bus station|5
+Bannerghatta Road|South|2|Jayadeva Hospital|1|Jayanagar bus station|3
+Hulimavu|South|1|Jayadeva Hospital|5|Jayanagar bus station|7
+Arekere|South|2|Jayadeva Hospital|4|Jayanagar bus station|6
+Girinagar|South|2|National College|3|Banashankari bus station|3
+Hanumanthanagar|South|2|National College|2|Banashankari bus station|3
+Srinagar|South|1|National College|3|Banashankari bus station|3`;
+const AREAS={};
+AREA_ROWS.split("\n").forEach(r=>{const [name,zone,lvl,metro,mkm,bus,bkm]=r.split("|");AREAS[name]={zone,lvl:+lvl,metro,mkm:+mkm,bus,bkm:+bkm}});
+const LVL={1:"Rent level: low",2:"Rent level: medium",3:"Rent level: high"};
+const SITES=["99acres","MagicBricks","Housing.com","OLX","NoBroker"];
+const L=[
+ {area:"Chamrajpet",place:"Raghavendra Colony",rent:5400,dep:29000,sqft:450,type:"1 RK",by:"Owner",site:"99acres",note:"Terrace unit, listed as suitable for two people.",url:"https://www.99acres.com/property-for-rent-in-chamrajpet-bangalore-south-ffid"},
+ {area:"Srirampura",place:"Srirampuram",rent:6500,dep:null,sqft:450,type:"1 BHK",by:"Owner",site:"99acres",note:"Updated by the owner two days before 23 Dec.",url:"https://www.99acres.com/property-for-rent-in-srirampuram-bangalore-north-ffid"},
+ {area:"Srirampura",place:"Srirampuram",rent:7000,dep:null,sqft:700,type:"2 BHK",by:"Not stated",site:"99acres",note:"Two-bedroom house, 700 sq ft.",url:"https://www.99acres.com/house-for-rent-in-srirampuram-bangalore-north-ffid"},
+ {area:"Malleshwaram",place:"Malleshwaram",rent:5000,dep:null,sqft:400,type:"1 BHK",by:"Not stated",site:"99acres",note:"Shown on the Srirampuram results page. 400 sq ft is carpet area.",url:"https://www.99acres.com/property-for-rent-in-srirampuram-bangalore-north-ffid"},
+ {area:"Magadi Road",place:"Magadi Road",rent:6500,dep:null,sqft:600,type:"1 BHK",by:"Not stated",site:"99acres",note:"600 sq ft built-up house.",url:"https://www.99acres.com/independent-house-for-rent-in-magadi-road-bangalore-west-ffid"},
+ {area:"Shanti Nagar",place:"Shanti Nagar",rent:7000,dep:null,sqft:null,type:"1 BHK",by:"Not stated",site:"99acres",note:"Rent includes electricity and water. New building with fans and geyser.",url:"https://www.99acres.com/1-bhk-property-for-rent-in-shanti-nagar-bangalore-south-ffid"},
+ {area:"Wilson Garden",place:"Vinayaka Nagar",rent:6500,dep:125000,sqft:300,type:"1 BHK",by:"Not stated",site:"99acres",note:"Private floor. Deposit is high for this rent.",url:"https://www.99acres.com/1-bhk-independent-house-for-rent-in-wilson-garden-bangalore-central-ffid"},
+ {area:"Rajajinagar",place:"Bashyam Circle, 6th Block",rent:6500,dep:null,sqft:200,type:"1 RK",by:"Not stated",site:"OLX",note:"Small furnished room. Meet the owner at the house before paying.",url:"https://www.olx.in/bengaluru_g4058803/real-estate_c3/q-1-bhk"},
+ {area:"Wilson Garden",place:"Wilson Garden",rent:7500,dep:null,sqft:null,type:"1 BHK",by:"Not stated",site:"Quikr",note:"Apartment. Try negotiating the rent.",url:"https://www.quikr.com/homes/property/residential-apartments-for-rent-in-wilson-garden-bangalore-cid_23-lid_799"},
+ {area:"Chamrajpet",place:"Chamrajpet",rent:5000,dep:50000,sqft:500,type:"1 BHK",by:"Owner",site:"NoBroker",note:"Unfurnished, family preferred.",url:"https://www.nobroker.in/flats-for-rent-in-chamrajpet_bangalore"},
+ {area:"Chamrajpet",place:"Chamrajpet",rent:6500,dep:null,sqft:null,type:"1 BHK",by:"Owner",site:"NoBroker",note:"Deposit and size are shown on the listing.",url:"https://www.nobroker.in/1bhk-flats-for-rent-in-chamrajpet_bangalore"},
+ {area:"Wilson Garden",place:"Wilson Garden",rent:6500,dep:50000,sqft:500,type:"1 BHK",by:"Owner",site:"NoBroker",note:"Unfurnished house, no extra maintenance.",url:"https://www.nobroker.in/flats-for-rent-in-ckc_garden_wilson_garden_bangalore"},
+ {area:"Srirampura",place:"Srirampura",rent:5000,dep:60000,sqft:500,type:"1 BHK",by:"Owner",site:"NoBroker",note:"Unfurnished house, no extra maintenance.",url:"https://www.nobroker.in/1bhk-flats-for-rent-in-srirampuram_bangalore"},
+ {area:"Srirampura",place:"Near Srirampura metro",rent:6500,dep:null,sqft:null,type:"1 BHK",by:"Owner",site:"NoBroker",note:"Listed as near the metro station.",url:"https://www.nobroker.in/1bhk-flats-for-rent-near-srirampura_metro_station_bangalore"},
+ {area:"Rajajinagar",place:"Rajajinagar",rent:6000,dep:50000,sqft:600,type:"1 BHK",by:"Owner",site:"NoBroker",note:"Plus ₹500 a month maintenance.",url:"https://www.nobroker.in/1bhk-flats-for-rent-in-lakshminarayanapuram_rajajinagar_bangalore"},
+ {area:"Shanti Nagar",place:"Shanti Nagar",rent:7000,dep:14000,sqft:200,type:"1 RK",by:"Owner",site:"NoBroker",note:"Semi-furnished, bachelors preferred. Lowest deposit here.",url:"https://www.nobroker.in/1rk-flats-for-rent-near-wilson_garden_shanti_nagar_bangalore"}
+];
+const $=i=>document.getElementById(i),inr=n=>"₹"+(+n).toLocaleString("en-IN");
+const dist=k=>k<1?"about "+Math.round(k*1000)+" m":"about "+k+" km";
+function el(tag,cls,text){const e=document.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e}
+function fill(sel,vals){vals.forEach(v=>{const o=el("option",null,v);o.value=v;sel.appendChild(o)})}
+function link(text,url,cls){const a=el("a",cls||null,text);a.href=url;a.target="_blank";a.rel="noopener";return a}
+function mapDir(from,to){return "https://www.google.com/maps/dir/?api=1&origin="+encodeURIComponent(from+", Bengaluru")+"&destination="+encodeURIComponent(to+", Bengaluru")+"&travelmode=walking"}
+function near(a,from){
+ const box=el("div","near");
+ const m=el("div","m");m.appendChild(el("b",null,"Metro"));m.appendChild(el("span","num",a.metro+", "+dist(a.mkm)));box.appendChild(m);
+ const b=el("div","b");b.appendChild(el("b",null,"Bus stand"));b.appendChild(el("span","num",a.bus+", "+dist(a.bkm)));box.appendChild(b);
+ const links=el("div","links");
+ links.appendChild(link("Exact walk to metro",mapDir(from,a.metro+" metro station")));
+ links.appendChild(link("Exact walk to bus stand",mapDir(from,a.bus)));
+ const wrap=el("div");wrap.style.display="grid";wrap.style.gap="8px";wrap.appendChild(box);wrap.appendChild(links);return wrap;
+}
+fill($("arealist"),Object.keys(AREAS).sort());
+fill($("zone"),[...new Set(Object.values(AREAS).map(a=>a.zone))]);
+function fact(dl,k,v){dl.appendChild(el("dt",null,k));dl.appendChild(el("dd","num",v))}
+function houseCard(x){
+ const a=AREAS[x.area],li=el("li","card");
+ const chips=el("div","chips");[x.type,a.zone,x.site].forEach(t=>chips.appendChild(el("span",null,t)));li.appendChild(chips);
+ li.appendChild(el("h3",null,x.place===x.area?x.area:x.place+", "+x.area));
+ const r=el("div","rent num",inr(x.rent)+" ");r.appendChild(el("small",null,"a month"));li.appendChild(r);
+ const dl=el("dl","facts");fact(dl,"Deposit",x.dep?inr(x.dep):"Ask owner");fact(dl,"Size",x.sqft?x.sqft+" sq ft":"On listing");fact(dl,"Type",x.type);fact(dl,"Posted by",x.by);li.appendChild(dl);
+ li.appendChild(near(a,x.place+", "+x.area));
+ li.appendChild(el("p",null,x.note));
+ li.appendChild(el("p",null,"The button opens the "+x.site+" results page, not this house alone. Find it there by "+inr(x.rent)+(x.sqft?" and "+x.sqft+" sq ft":"")+"."));
+ li.appendChild(link("Open "+x.site+" results page",x.url,"go"));
+ return li;
+}
+function areaCard(name,a,f){
+ const li=el("li","card");
+ const chips=el("div","chips");[a.zone,LVL[a.lvl]].forEach(t=>chips.appendChild(el("span",null,t)));li.appendChild(chips);
+ li.appendChild(el("h3",null,name));
+ li.appendChild(near(a,name));
+ const have=L.filter(x=>x.area===name).length;
+ if(have)li.appendChild(el("p",null,have+(have>1?" saved houses":" saved house")+" in this area."));
+ const what=(f.type||"house")+" for rent in "+name+" Bangalore"+(f.max<75000||f.min>0?" rent "+f.min+" to "+f.max:"")+" owner";
+ li.appendChild(el("p",null,"Live search for "+(f.type||"any type")+", "+inr(f.min)+" to "+inr(f.max)+":"));
+ const links=el("div","links");
+ SITES.forEach(s=>links.appendChild(link(s,"https://www.google.com/search?q="+encodeURIComponent(what+" "+s))));
+ li.appendChild(links);
+ return li;
+}
+let lastQ="";
+function render(){
+ let min=+$("rmin").value,max=+$("rmax").value;if(min>max){const t=min;min=max;max=t}
+ $("rminOut").textContent=inr(min);$("rmaxOut").textContent=inr(max);
+ const q=$("q").value.trim().toLowerCase(),hit=Object.keys(AREAS).find(n=>n.toLowerCase()===q);
+ if(hit&&q!==lastQ)$("zone").value=AREAS[hit].zone;
+ lastQ=q;
+ {const typedRaw=$("q").value.trim(),zz=$("zone").value,where=typedRaw?(hit||typedRaw)+" Bangalore":zz?zz+" Bangalore":"Bangalore",ty=$("type").value;
+  $("ok").href="https://www.google.com/search?q="+encodeURIComponent((ty||"house")+" for rent in "+where+(max<75000||min>0?" rent "+min+" to "+max+" rupees":"")+" owner");}
+ const f={type:$("type").value,min,max},z=$("zone").value,mk=+$("mkm").value,bk=+$("bkm").value,so=$("sort").value;
+ const okArea=(name,a)=>(!z||a.zone===z)&&(!mk||a.mkm<=mk)&&(!bk||a.bkm<=bk);
+ let rows=L.filter(x=>x.rent>=min&&x.rent<=max&&(!f.type||x.type===f.type)&&okArea(x.area,AREAS[x.area])&&(!q||(x.area+" "+x.place).toLowerCase().includes(q)));
+ rows.sort(so==="dep"?(a,b)=>(a.dep??1e9)-(b.dep??1e9):so==="size"?(a,b)=>(b.sqft||0)-(a.sqft||0):so==="metro"?(a,b)=>AREAS[a.area].mkm-AREAS[b.area].mkm:(a,b)=>a.rent-b.rent);
+ const g=$("grid");g.textContent="";rows.forEach(x=>g.appendChild(houseCard(x)));
+ $("empty").hidden=rows.length>0;
+ $("empty").textContent="No saved house matches"+(hit?" in "+hit:"")+". Saved houses are 1 RK, 1 BHK and one 2 BHK between ₹5,000 and ₹7,500. Use the live search buttons on the area cards below for other areas, types and rents.";
+ const box=$("areas");box.textContent="";let n=0;
+ Object.entries(AREAS).forEach(([name,a])=>{if((q&&!name.toLowerCase().includes(q))||!okArea(name,a))return;n++;box.appendChild(areaCard(name,a,f))});
+ $("aempty").hidden=n>0;
+ $("count").textContent=rows.length+" of "+L.length+" saved houses shown.";
+ $("acount").textContent=n+" of "+Object.keys(AREAS).length+" areas shown.";
+}
+["q","type","rmin","rmax","zone","mkm","bkm","sort"].forEach(i=>{$(i).addEventListener("input",render);$(i).addEventListener("change",render)});
+const safe=u=>typeof u==="string"&&/^https:\/\//.test(u);
+function parseList(t){const a=t.indexOf("["),b=t.lastIndexOf("]");if(a<0||b<a)return null;try{const v=JSON.parse(t.slice(a,b+1));return Array.isArray(v)?v:null}catch(e){return null}}
+function liveCard(x,areaName){
+ const li=el("li","card"),a=AREAS[areaName];
+ const chips=el("div","chips");[x.type,x.site,"Live result"].filter(Boolean).forEach(t=>chips.appendChild(el("span",null,String(t))));li.appendChild(chips);
+ li.appendChild(el("h3",null,String(x.title||x.locality||areaName||"House")));
+ if(typeof x.rent==="number"){const r=el("div","rent num",inr(x.rent)+" ");r.appendChild(el("small",null,"a month"));li.appendChild(r)}
+ const dl=el("dl","facts");
+ fact(dl,"Deposit",typeof x.deposit==="number"?inr(x.deposit):"Ask owner");fact(dl,"Size",typeof x.sqft==="number"?x.sqft+" sq ft":"On listing");
+ fact(dl,"Furnishing",String(x.furnishing||"Not stated"));fact(dl,"Posted by",String(x.postedBy||"Not stated"));li.appendChild(dl);
+ if(a)li.appendChild(near(a,(x.locality?x.locality+", ":"")+areaName));
+ if(x.note)li.appendChild(el("p",null,String(x.note)));
+ if(safe(x.url)){
+  if(x.direct!==true)li.appendChild(el("p",null,"The button opens a results page. Find this house there by its rent and size."));
+  li.appendChild(link((x.direct===true?"Open this listing":"Open results page")+(x.site?" on "+x.site:""),x.url,"go"));
+ }
+ return li;
+}
+let busy=false;
+async function liveSearch(){
+ if(busy)return;
+ const st=$("liveStatus");st.className="";
+ let min=+$("rmin").value,max=+$("rmax").value;if(min>max){const t=min;min=max;max=t}
+ const typed=$("q").value.trim(),hit=Object.keys(AREAS).find(n=>n.toLowerCase()===typed.toLowerCase()),type=$("type").value,zone=$("zone").value;
+ if(!typed&&!zone){st.className="err";st.textContent="Choose an area or a side of the city first.";return}
+ const where=typed?(hit||typed)+", Bengaluru":zone+" Bengaluru";
+ busy=true;$("gfallback").hidden=true;$("ok").disabled=true;$("ok").textContent="Searching…";st.textContent="Searching the internet for "+where+". This can take up to a minute.";
+ try{
+  const sample=await window.claude?.use?.("sample");
+  const lim=sample&&await sample.limits();
+  if(!sample||!lim||!lim.webSearch){st.className="err";st.textContent="Searching inside this page works only when it is open in a signed-in Claude account.";$("gfallback").hidden=false;return}
+  const prompt="Search the web for rental houses currently listed in "+where+", India. House type: "+(type||"1 RK, 1 BHK or 2 BHK")+". Monthly rent between "+min+" and "+max+" Indian rupees. Look across rental sites such as 99acres, MagicBricks, Housing.com, NoBroker, OLX, Quikr, Square Yards and Sulekha. Reply with only a JSON array and no other text, holding up to 12 listings that actually appear in the search results. Each item: {\"title\": string, \"locality\": string, \"type\": \"1 RK\" or \"1 BHK\" or \"2 BHK\", \"rent\": number, \"deposit\": number or null, \"sqft\": number or null, \"furnishing\": string or null, \"postedBy\": \"Owner\" or \"Agent\" or null, \"site\": string, \"url\": the https address of that single listing's own page when the search results give one, otherwise the results page it appeared on, \"direct\": true only when url is that single listing's own page, \"note\": one short sentence}. Never invent a listing, price, address or phone number. Leave out lease-only listings that have a deposit but no monthly rent. If nothing matches, reply [].";
+  const res=await sample(prompt,{webSearch:true,cache:false});
+  const list=parseList(res.text||""),g=$("live"),tx=$("liveText"),src=$("liveSources");
+  g.textContent="";src.textContent="";tx.hidden=true;$("liveSec").hidden=false;
+  $("liveLead").textContent="Searched for "+(type||"any type")+" in "+where+", "+inr(min)+" to "+inr(max)+". These come from a web search by Claude, so open each listing to confirm rent and availability. Owner numbers are on the listing itself.";
+  if(list&&list.length){list.forEach(x=>{if(x&&typeof x==="object")g.appendChild(liveCard(x,hit||typed||""))});st.textContent=list.length+" live results found. They are listed first on the page.";}
+  else if(list){st.textContent="The search found no matching house. Try a wider rent range or a nearby area."}
+  else{tx.hidden=false;tx.textContent=res.text||"";st.textContent="The search answered in plain text. It is shown first on the page."}
+  const ss=(res.sources||[]).filter(x=>x&&safe(x.url));$("srcHead").hidden=!ss.length;
+  ss.forEach(x=>{const li=el("li");li.appendChild(link(String(x.title||x.url),x.url));src.appendChild(li)});
+  $("liveSec").scrollIntoView({block:"start"});
+ }catch(e){
+  st.className="err";$("gfallback").hidden=false;
+  st.textContent=e&&e.code==="not_granted"?"The search was not allowed. Press OK again and choose Allow.":e&&e.code==="rate_limited"?"Too many searches just now. Wait a few minutes and press OK again.":"The search failed. Check your internet connection and press OK again.";
+ }finally{busy=false;$("ok").disabled=false;$("ok").textContent="OK, search the internet"}
+}
+
+const KEY="9ad9fbea06f9ee59b953039fa8394328f2f1db74e282156fcccb88d664be4a33";
+function show(inside){$("login").hidden=inside;$("app").hidden=!inside}
+async function digest(t){const b=await crypto.subtle.digest("SHA-256",new TextEncoder().encode(t));return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,"0")).join("")}
+$("loginForm").addEventListener("submit",async e=>{
+ e.preventDefault();const u=$("user").value.trim(),p=$("pass").value,msg=$("loginMsg");
+ if(!u||!p){msg.textContent="Enter the user name and the password.";return}
+ let ok=false;try{ok=(await digest(u+":"+p))===KEY}catch(err){msg.textContent="This browser cannot check the password. Try another browser.";return}
+ if(!ok){msg.textContent="Wrong user name or password.";return}
+ msg.textContent="";$("pass").value="";try{sessionStorage.setItem("fh-in","1")}catch(err){}
+ show(true);
+});
+["user","pass"].forEach(i=>$(i).addEventListener("input",()=>{$("loginMsg").textContent=""}));
+$("logout").addEventListener("click",()=>{try{sessionStorage.removeItem("fh-in")}catch(err){}show(false)});
+try{if(sessionStorage.getItem("fh-in")==="1")show(true)}catch(err){}
+$("reset").addEventListener("click",()=>{$("q").value="";$("type").value="";$("rmin").value=0;$("rmax").value=75000;$("zone").value="";$("mkm").value="0";$("bkm").value="0";$("sort").value="rent";render()});
+render();
+</script>
+
+</body>
+</html>
